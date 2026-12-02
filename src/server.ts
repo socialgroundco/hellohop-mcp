@@ -292,7 +292,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
         'set refresh to ask WhatsApp again. There is no way to make a check faster. The channel must be connected and non-sandbox. ' +
         'ACCURACY: a check is a point-in-time answer and can be wrong or out of date by the time you use it; ' +
         'it is not a guarantee that a message will be delivered. ' +
-        'The number checker is included with every paid number. The account needs at least one active non-sandbox channel, ' +
+        'The account needs at least one active non-sandbox channel, ' +
         'including paid, complimentary, promotional or admin grants. Without one, the service returns 403 number_checker_requires_paid_number. ' +
         'A sandbox request from an eligible account returns 403 number_checker_requires_non_sandbox_channel.',
       inputSchema: toolInput({
@@ -382,6 +382,8 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
     );
 
     const sendAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
+    // delete_message removes a message already sent; react replaces and unreact deletes this channel's reaction.
+    const destructiveAnnotations = { ...sendAnnotations, destructiveHint: true };
     const to = z
       .string()
       .min(1)
@@ -460,7 +462,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           'A reaction is a message on WhatsApp and counts as one against the daily message allowance (sandbox channels). ' +
           SEND_WARNING,
         inputSchema: toolInput({ message_id: messageId, emoji: z.string().min(1).describe('One emoji.') }),
-        annotations: sendAnnotations,
+        annotations: destructiveAnnotations,
       },
       async ({ message_id, emoji }) => {
         const problem = messageIdProblem(message_id);
@@ -481,7 +483,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           'as one against the daily message allowance (sandbox channels). ' +
           SEND_WARNING,
         inputSchema: toolInput({ message_id: messageId }),
-        annotations: sendAnnotations,
+        annotations: destructiveAnnotations,
       },
       async ({ message_id }) => {
         const problem = messageIdProblem(message_id);
@@ -501,7 +503,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           'nothing. The delete is a message on WhatsApp and counts as one against the daily message allowance (sandbox channels). ' +
           SEND_WARNING,
         inputSchema: toolInput({ message_id: messageId }),
-        annotations: sendAnnotations,
+        annotations: destructiveAnnotations,
       },
       async ({ message_id }) => {
         const problem = messageIdProblem(message_id);

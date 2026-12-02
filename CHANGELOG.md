@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- `delete_message`, `react` and `unreact` now carry `destructiveHint: true`. The `check_numbers` description is neutral: it no longer says the checker is included with every paid number.
+
 ## 0.4.1
 
 - Package author is now HelloHop <info@hellohop.app>. No code changes.

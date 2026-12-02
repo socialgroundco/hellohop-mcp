@@ -34,7 +34,6 @@ describe('check_numbers', () => {
     for (const phrase of [
       'point-in-time',
       'not a guarantee',
-      'included with every paid number',
       'spaced out',
       'no way to make a check faster',
       'lid',
