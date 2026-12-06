@@ -74,6 +74,7 @@ describe('the send gate covers every send tool', () => {
       react: { message_id: 'ABC', emoji: '👍' },
       unreact: { message_id: 'ABC' },
       delete_message: { message_id: 'ABC' },
+      edit_message: { message_id: 'ABC', text: 'corrected' },
     };
     for (const name of SEND_TOOLS) {
       expect(names, name).not.toContain(name);
@@ -151,6 +152,35 @@ describe('send_poll', () => {
     const r = objectOf(await client.callTool({ name: 'send_poll', arguments: { to: '1', question: 'Q?', options: ['a', 'b'] } }));
     expect(r.delivery).toBe('unknown');
     expect(r.retry_after).toBeUndefined();
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('edit_message', () => {
+  it('PATCHes messages/{id} with replacement text', async () => {
+    const ack = { message_id: '3EB0ABC', id: '3EB0XYZ', status: 'server_ack' };
+    const { fetch, calls } = fakeFetch({ body: ack });
+    const client = await connect(baseConfig({ allowSend: true }), fetch);
+    const result = await client.callTool({ name: 'edit_message', arguments: { message_id: '3EB0ABC', text: 'corrected' } });
+    expect(result.isError).toBeFalsy();
+    expect(objectOf(result)).toEqual(ack);
+    expect(calls.map((c) => [c.method, c.url, JSON.parse(c.body!)])).toEqual([
+      ['PATCH', `${BASE}/messages/3EB0ABC`, { text: 'corrected' }],
+    ]);
+  });
+  it('refuses an invalid path segment or blank text before making a request', async () => {
+    const { fetch, calls } = fakeFetch();
+    const client = await connect(baseConfig({ allowSend: true }), fetch);
+    await refused(client, 'edit_message', { message_id: '..', text: 'corrected' });
+    await refused(client, 'edit_message', { message_id: '3EB0ABC', text: '  ' });
+    expect(calls).toHaveLength(0);
+  });
+  it('preserves an expired-window refusal and does not retry', async () => {
+    const { fetch, calls } = fakeFetch({ status: 409, body: { code: 'edit_window_expired', error: 'edit window expired' } });
+    const client = await connect(baseConfig({ allowSend: true }), fetch);
+    const result = await client.callTool({ name: 'edit_message', arguments: { message_id: '3EB0ABC', text: 'corrected' } });
+    expect(result.isError).toBe(true);
+    expect(objectOf(result).code).toBe('edit_window_expired');
     expect(calls).toHaveLength(1);
   });
 });

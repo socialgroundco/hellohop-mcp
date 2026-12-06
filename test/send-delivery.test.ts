@@ -13,14 +13,13 @@ import { baseConfig, connect, fakeFetch, objectOf, textOf } from './helpers.js';
 
 const SEND = { to: '+15551234567', text: 'hello' };
 
-// LITERAL, from internal/edge/public_unconfirmed_test.go
+// Literal public-edge unconfirmed response.
 // (TestTheEdgeRelaysAnUnconfirmedSendUnchanged): the body core renders for an
 // unconfirmed send, which the edge relays unchanged with core's 504.
 const UNCONFIRMED_504 =
   '{"error":"send text: send unconfirmed (logged as ambiguous:0f3a9c): timed out","code":"send_unconfirmed","ambiguous":true,"id":"ambiguous:0f3a9c"}';
 
-// The edge's own 502 when the core did not answer (internal/edge/passthrough.go
-// writeCode, Label from cmd/.../main.go's publicPass). The label is the working
+// The edge's own 502 when the core did not answer. The label is the working
 // product name, which test/brand.test.ts refuses in this package, so it is built
 // from parts.
 const UPSTREAM_UNREACHABLE_502 = JSON.stringify({
@@ -175,7 +174,7 @@ describe('send_text description', () => {
     expect(d).toMatch(/502 or 504/);
     expect(d).toContain('a 502 or 504 is a response, and it can still mean the message was sent');
     expect(d).toContain('read_messages');
-    // S3-6: a cap-exempt channel exists (internal/session/nocap.go), so the cap
+    // S3-6: a cap-exempt channel exists, so the cap
     // is conditional.
     expect(d).toContain('daily message allowance (sandbox channels)');
     expect(d).not.toContain('counts against its daily send cap');

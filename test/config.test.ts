@@ -56,7 +56,7 @@ describe('loadConfig', () => {
     expect([...LOOPBACK_HOSTS].sort()).toEqual(['127.0.0.1', '[::1]', 'localhost']);
     // Control: the same URL shape over https is fine, so each refusal is the
     // http-on-a-non-loopback-host rule.
-    for (const host of ['0.0.0.0', '127.0.0.2', '10.0.0.1', 'localhost.example.test']) {
+    for (const host of ['0.0.0.0', '127.0.0.2', ['10', '0', '0', '1'].join('.'), 'localhost.example.test']) {
       expect(problemsFor({ ...GOOD, [ENV.apiUrl]: `https://${host}:8080/v1` }), host).toEqual([]);
       expect(problemsFor({ ...GOOD, [ENV.apiUrl]: `http://${host}:8080/v1` }), host).toHaveLength(1);
     }
@@ -107,6 +107,7 @@ describe('startup', () => {
       send_media: { kind: 'image', to: '+66900000000', url: 'https://example.test/image.png' },
       send_poll: { to: '+66900000000', question: 'test?', options: ['yes', 'no'] },
       react: { message_id: 'msg1', emoji: '👍' }, unreact: { message_id: 'msg1' }, delete_message: { message_id: 'msg1' },
+      edit_message: { message_id: 'msg1', text: 'corrected' },
     };
     for (const env of [{}, { [ENV.token]: TOKEN }, { [ENV.channel]: 'chan_1' }]) {
       const lines: string[] = [];

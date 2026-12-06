@@ -1,6 +1,6 @@
 {
   "name": "hellohop-mcp",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "mcpName": "app.hellohop/hellohop",
   "description": "HelloHop is an independent WhatsApp API for developers: send and receive messages, automate groups and communities, and get signed webhooks, from $25 USD per number per month with a free sandbox.",
   "keywords": [
@@ -14,10 +14,10 @@
   "author": {
     "name": "HelloHop",
     "email": "info@hellohop.app",
-    "url": "https://hellohop.app"
+    "url": "https://hellohop.app?utm_source=npm&utm_medium=readme&utm_campaign=mcp-package"
   },
   "license": "MIT",
-  "homepage": "https://hellohop.app",
+  "homepage": "https://hellohop.app?utm_source=npm&utm_medium=readme&utm_campaign=mcp-package",
   "repository": {
     "type": "git",
     "url": "https://github.com/socialgroundco/hellohop-mcp"
@@ -47,7 +47,14 @@
     "prepack": "npm run build"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "body-parser": "^2.4.0",
+    "cross-spawn": "^7.1.2",
+    "fast-uri": "^3.1.9",
+    "hono": "^4.13.23",
+    "ip-address": "^10.7.7",
+    "qs": "^6.17.1",
     "zod": "^4.6.6"
   },
   "devDependencies": {

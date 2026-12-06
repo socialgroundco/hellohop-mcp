@@ -1,8 +1,20 @@
 # Changelog
 
+## 0.4.3
+
+- The new direct dependencies exist only to raise transitive security floors: fresh installs now resolve patched versions of the process-spawning and HTTP-parsing packages the MCP SDK pulls in.
+- New edit_message tool: replace the text of a message this channel sent less than 15 minutes ago.
+- With sending off, a send tool call returns sending_disabled with the exact variable to set.
+- Rate-limit (429) responses pass their error code through to the client.
+- Publish guards: tests that refuse a release whose version, lockfile, brand constant or registry manifest disagree.
+- Removed an internal path reference from a source comment.
+- README keeps the directory listing badge; the package author link carries campaign tags.
+- Export tooling refuses obfuscated private names and exports that do not advance the mirror version.
+
 ## 0.4.2
 
-- `delete_message`, `react` and `unreact` now carry `destructiveHint: true`. The `check_numbers` description is neutral: it no longer says the checker is included with every paid number.
+- `edit_message`, `delete_message`, `react` and `unreact` now carry `destructiveHint: true`. The `check_numbers` description is neutral: it no longer quotes a sandbox allowance figure or says what the checker is included with.
+- Added the opt-in `edit_message` tool for text messages this channel sent less than 15 minutes ago.
 
 ## 0.4.1
 

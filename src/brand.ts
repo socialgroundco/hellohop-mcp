@@ -25,10 +25,10 @@ export const BRAND = {
   // The official MCP Registry name; package.json `mcpName` must equal it.
   mcpName: 'app.hellohop/hellohop',
   // The product site.
-  siteUrl: 'https://hellohop.app',
+  siteUrl: 'https://hellohop.app?utm_source=npm&utm_medium=readme&utm_campaign=mcp-package',
   // The public docs page for this package (the console route /docs/mcp).
-  docsUrl: 'https://hellohop.app/docs/mcp',
+  docsUrl: 'https://hellohop.app/docs/mcp?utm_source=mcp&utm_medium=docs&utm_campaign=mcp-server',
 } as const;
 
 // Must equal package.json `version` (asserted in test/brand.test.ts).
-export const SERVER_VERSION = '0.4.2';
+export const SERVER_VERSION = '0.4.3';

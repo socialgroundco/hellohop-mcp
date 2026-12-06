@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "app.hellohop/hellohop",
   "description": "Read WhatsApp chats and groups, and send messages when allowed, through the HelloHop API.",
-  "version": "0.4.2",
-  "websiteUrl": "https://hellohop.app/docs/mcp",
+  "version": "0.4.3",
+  "websiteUrl": "https://hellohop.app/docs/mcp?utm_source=mcp_registry&utm_medium=docs&utm_campaign=mcp-server",
   "repository": {
     "url": "https://github.com/socialgroundco/hellohop-mcp",
     "source": "github"
@@ -13,7 +13,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "hellohop-mcp",
-      "version": "0.4.2",
+      "version": "0.4.3",
       "runtimeHint": "npx",
       "transport": { "type": "stdio" },
       "environmentVariables": [

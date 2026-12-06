@@ -3,7 +3,7 @@
 
 HelloHop is an independent WhatsApp API for developers: send and receive messages, automate groups and communities, and get signed webhooks.
 
-This is the HelloHop MCP server. It lets an MCP client (for example Claude Desktop, Claude Code or Cursor) work with one channel of the public API: read the channel's status, the chats it has observed, recent messages, its groups and communities, and a contact. Sending (a text, media by URL, a poll, a reaction) is **off by default** and available only when you turn it on. Docs: https://hellohop.app/docs/mcp. HelloHop is not affiliated with or endorsed by WhatsApp or Meta.
+This is the HelloHop MCP server. It lets an MCP client (for example Claude Desktop, Claude Code or Cursor) work with one channel of the public API: read the channel's status, the chats it has observed, recent messages, its groups and communities, and a contact. Sending (a text, media by URL, a poll, a reaction) is **off by default** and available only when you turn it on. Docs: https://hellohop.app/docs/mcp?utm_source=github&utm_medium=readme&utm_campaign=mcp-readme. HelloHop is not affiliated with or endorsed by WhatsApp or Meta.
 
 ## Install
 
@@ -14,6 +14,8 @@ npx -y hellohop-mcp
 ```
 
 Your MCP client starts the server for you once it is configured (see Claude Desktop and Claude Code below). The server reads its settings from the environment variables listed under Environment.
+
+**Enable sending (optional):** set `GATEWAY_ALLOW_SEND=1` in the server's environment; each client section below shows the exact line. It is off by default so that text in messages the agent reads cannot make it send from your number. Read the cautions further down this page before you turn it on.
 
 ## Tools
 
@@ -32,13 +34,14 @@ Your MCP client starts the server for you once it is configured (see Claude Desk
 | `send_poll` | `POST {base}/sessions/{channel}/messages/poll` | Only when `GATEWAY_ALLOW_SEND=1`. Body `{to, question, options}` (2 to 12), plus `multiple` if given. |
 | `react` | `PUT {base}/sessions/{channel}/messages/{message_id}/reaction` | Only when `GATEWAY_ALLOW_SEND=1`. Body `{emoji}`. |
 | `unreact` | `DELETE {base}/sessions/{channel}/messages/{message_id}/reaction` | Only when `GATEWAY_ALLOW_SEND=1`. No body. |
+| `edit_message` | `PATCH {base}/sessions/{channel}/messages/{message_id}` | Only when `GATEWAY_ALLOW_SEND=1`. Body `{text}`. Edit a text message this number sent less than 15 minutes ago. |
 | `delete_message` | `DELETE {base}/sessions/{channel}/messages/{message_id}` | Only when `GATEWAY_ALLOW_SEND=1`. No body. Deletes for everyone a message this number sent, within 48 hours. |
 
 ### Capabilities
 
-`channel_status` preserves the session's `capabilities` array, either directly or under `session` when `include_safety` is true. Values are `messages`, `groups`, `communities`, `contacts`, `lid_lookup` and `number_checks`. A fresh connected, logged-in number with a known linked identity reports the first four; the last two also require the existing `lid_lookup` and `number_checker_eligible` flags. Unknown, unlinked, disconnected or stale observations return `[]`, never `null`. A complimentary number whose current grant does not cover it also reports `[]`. This is a feature snapshot; each operation still applies its current access checks and allowances. MCP send tools also require the explicit send configuration described below.
+`channel_status` preserves the session's `capabilities` array, either directly or under `session` when `include_safety` is true. Values are `messages`, `groups`, `communities`, `contacts`, `lid_lookup` and `number_checks`. A fresh connected, logged-in number with a known linked identity reports the first five; `number_checks` also requires `number_checker_eligible` to be true. Unknown, unlinked, disconnected or stale observations return `[]`, never `null`. A complimentary number whose current grant does not cover it also reports `[]`. This is a feature snapshot; each operation still applies its current access checks and allowances. MCP send tools also require the explicit send configuration described below.
 
-`check_numbers` (always registered; it sends no message) starts a number check from 1 to 50 `numbers` (`POST {base}/sessions/{channel}/number-checks`, plus `refresh` if given), or reads one by `job_id` (`GET` the check, then a page of its rows with `offset`, `limit` and `status`). The check runs in the background on the channel's own connected non-sandbox number, spaced out, with a daily check allowance by number age, so a long list takes hours or days and it cannot be made faster. The number checker is included with every paid number. The account needs at least one active non-sandbox channel, including one covered by a paid, complimentary, promotional or admin grant. Otherwise the service returns 403 `number_checker_requires_paid_number`; a sandbox request from an eligible account returns 403 `number_checker_requires_non_sandbox_channel`. A paused check says why and resumes by itself (only `channel_down` waits for you; `account_suspended` must be resolved); a failed check reports its code and reason in `failure` (`check_failed` for an upstream failure). Read its reason before retrying. Rows carry `phone_e164`, `country`, `jid`, `lid`, `is_business` (present only when true), `verified_name`, `checked_at`, and `cached` with `age_seconds`. A check is a point-in-time answer and can be wrong or out of date; it does not promise delivery.
+`check_numbers` (always registered; it sends no message) starts a number check from 1 to 50 `numbers` (`POST {base}/sessions/{channel}/number-checks`, plus `refresh` if given), or reads one by `job_id` (`GET` the check, then a page of its rows with `offset`, `limit` and `status`). The check runs in the background on the channel's own connected number, spaced out, with a daily check allowance by number age, so a long list takes hours or days and it cannot be made faster. The checker is included with every paid number, and sandbox accounts can make 15 live number checks per day (Bangkok time) through the checker API. Full checker access requires at least one active non-sandbox channel, including one covered by a paid, complimentary, promotional or admin grant. A channel that is not eligible under the checker policy gets 403 `number_checker_requires_paid_number` or `number_checker_requires_non_sandbox_channel`. A paused check says why and resumes by itself (only `channel_down` waits for you; `account_suspended` must be resolved); a failed check reports its code and reason in `failure` (`check_failed` for an upstream failure). Read its reason before retrying. Rows carry `phone_e164`, `country`, `jid`, `lid`, `is_business` (present only when true), `verified_name`, `checked_at`, and `cached` with `age_seconds`. A check is a point-in-time answer and can be wrong or out of date; it does not promise delivery.
 
 Not exposed, on purpose: group and community invite links (an agent could paste an open invite into a chat), media download (bytes, not JSON) and webhook configuration.
 
@@ -48,7 +51,7 @@ The public API forwards only `limit` (1 to 500) and `before` on the conversation
 
 A chat is sent in the URL path without percent-encoding, because the API refuses any path containing `%`. A chat containing anything other than letters, digits and `@ . : _ + -` is refused before a request is made.
 
-Every request sends `Authorization: Bearer <token>`. A successful response is returned as JSON text. An HTTP error is returned as a tool error with `status`, `code` and `error`, plus `retry_after` (and `window`, `resets_at`, `ambiguous`, `id`) when the API sends them. The token is redacted from every string returned, success bodies included. Nothing is retried automatically, and a redirect is refused rather than followed.
+Every request sends `Authorization: Bearer <token>`. A successful response is returned as JSON text. An HTTP error is returned as a tool error with `status`, `code` and `error`, plus `retry_after` (and `ambiguous`, `id`) when the API sends them. Only the configured token is redacted: every exact occurrence, in keys and values of every string returned (success bodies included), becomes `[redacted]`. Any other secret an upstream echoes is not touched. Nothing is retried automatically, and a redirect is refused rather than followed.
 
 ## Environment
 
@@ -57,17 +60,19 @@ Every request sends `Authorization: Bearer <token>`. A successful response is re
 | `GATEWAY_API_URL` | no | Your API base. Defaults to `https://api.hellohop.app/v1`, the public API. Must be https (http is accepted only for localhost). |
 | `GATEWAY_API_TOKEN` | yes | A channel key, or an account key for any number in the account. It is never logged. |
 | `GATEWAY_CHANNEL_ID` | yes | The one number this server operates on, including when using an account key. |
-| `GATEWAY_ALLOW_SEND` | no | Set to exactly `1` or `true` to enable the send tools (`send_text`, `send_media`, `send_poll`, `react`, `unreact`, `delete_message`). Any other value, or unset, leaves them off. |
+| `GATEWAY_ALLOW_SEND` | no | Set to exactly `1` or `true` to enable the send tools (`send_text`, `send_media`, `send_poll`, `react`, `unreact`, `delete_message`, `edit_message`). Any other value, or unset, leaves them off. |
 
 *Required before tool use, not installation: the server can start without a token or channel ID.*
 
 An account key starts with `hh_acct_` and works in `GATEWAY_API_TOKEN` without any other change. `GATEWAY_CHANNEL_ID` still selects one owned number per server. Create the key in Account in the console; it is shown once. Rotate with Regenerate, then update this configuration. The key cannot manage billing, number slots, credentials, teams, grants or company terms.
 
-The server starts without a token or channel ID so you can install first. Until both are set, every tool returns `not_configured` with a link to get a free sandbox token at https://hellohop.app, without making an API request. Set both variables and restart the agent. Malformed nonempty settings still fail at startup. Number checks require an eligible account and a non-sandbox channel.
+The server starts without a token or channel ID so you can install first. Until both are set, every tool returns `not_configured` with a link to get a free sandbox token at https://hellohop.app?utm_source=github&utm_medium=readme&utm_campaign=mcp-readme, without making an API request. Set both variables and restart the agent. Malformed nonempty settings still fail at startup. The checker is included with every paid number, and sandbox accounts can make 15 live number checks per day (Bangkok time) through the checker API.
 
 ## Sending is off by default
 
-Without `GATEWAY_ALLOW_SEND=1` no send tool is registered: a client cannot see or call them, and the server never contacts a send endpoint. With it on, every call sends a real WhatsApp message from the linked number (a reaction, its removal and a delete included) and counts as one against the daily message allowance (sandbox channels).
+Without `GATEWAY_ALLOW_SEND=1` no send tool is registered: a client cannot see them, a call to one is refused with `sending_disabled`, and the server never contacts a send endpoint. With it on, every call sends a real WhatsApp message from the linked number (a reaction, its removal, an edit and a delete included) and counts as one against the daily message allowance (sandbox channels).
+
+The Install step above and each client section below show the line that turns it on. Read the two cautions below first.
 
 ### A send can succeed without saying so
 
@@ -103,7 +108,9 @@ Add an entry to `mcpServers` in `claude_desktop_config.json`:
 }
 ```
 
-Add `"GATEWAY_ALLOW_SEND": "1"` to `env` to enable sending. Restart Claude Desktop after editing the file.
+**Enable sending (optional):** add `"GATEWAY_ALLOW_SEND": "1"` to `env`. It is off by default so that text in messages the agent reads cannot make it send from your number.
+
+Restart Claude Desktop after editing the file.
 
 ## Claude Code
 
@@ -114,7 +121,7 @@ claude mcp add hellohop-mcp \
   -- npx -y hellohop-mcp
 ```
 
-Add `-e GATEWAY_ALLOW_SEND=1` before `--` to enable sending.
+**Enable sending (optional):** add `-e GATEWAY_ALLOW_SEND=1` before `--`. If you already added the server, remove it and run the command again with the flag. It is off by default so that text in messages the agent reads cannot make it send from your number.
 
 Both clients store the token in their configuration file in plain text. Use the channel's own token, never an operator credential.
 
@@ -125,9 +132,10 @@ Add the same entry to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
 ```json
 {
   "mcpServers": {
-    "hellohop-mcp": {
+    "hellohop": {
+      "type": "stdio",
       "command": "npx",
-      "args": ["-y", "hellohop-mcp"],
+      "args": ["-y", "hellohop-mcp@0.4.0"],
       "env": {
         "GATEWAY_API_TOKEN": "<CHANNEL_TOKEN>",
         "GATEWAY_CHANNEL_ID": "<CHANNEL_ID>"
@@ -137,7 +145,7 @@ Add the same entry to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
 }
 ```
 
-Sending stays off unless you add `"GATEWAY_ALLOW_SEND": "1"` to `env`.
+**Enable sending (optional):** add `"GATEWAY_ALLOW_SEND": "1"` to `env`. It is off by default so that text in messages the agent reads cannot make it send from your number.
 
 ## Example requests
 
@@ -149,4 +157,4 @@ Once connected, ask your assistant in plain language. For example:
 
 ## License
 
-MIT. Full documentation: https://hellohop.app/docs/mcp
+MIT. Full documentation: https://hellohop.app/docs/mcp?utm_source=github&utm_medium=readme&utm_campaign=mcp-readme

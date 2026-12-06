@@ -34,7 +34,7 @@ export function startup(env: Record<string, string | undefined>, deps: StartupDe
     throw err;
   }
   if (config.token === '' || config.channel === '') {
-    deps.log(`${BRAND.packageName}: not configured; get a free sandbox token at https://hellohop.app, set ${ENV.token} and ${ENV.channel}, then restart.`);
+    deps.log(`${BRAND.packageName}: not configured; get a free sandbox token at https://hellohop.app?utm_source=mcp&utm_medium=docs&utm_campaign=mcp-setup, set ${ENV.token} and ${ENV.channel}, then restart.`);
     return createServer(config, { fetch: deps.fetch });
   }
   // The ORIGIN only: config accepts a path, and a path can carry a credential

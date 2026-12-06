@@ -7,7 +7,7 @@
 // endpoint.
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import { BRAND, SERVER_VERSION } from './brand.js';
@@ -19,7 +19,7 @@ import {
   type ApiResult,
   type FetchLike,
 } from './client.js';
-import type { Config } from './config.js';
+import { ENV, type Config } from './config.js';
 
 export const READ_TOOLS = [
   'channel_status',
@@ -40,7 +40,12 @@ export const CHECK_MAX_NUMBERS = 50;
 const CHECK_ACCURACY = 'A check is a point-in-time answer and can be wrong or out of date; it is not a guarantee that a message will be delivered.';
 export const SEND_TOOL = 'send_text';
 // Every tool that puts a message on WhatsApp. All of them are behind the gate.
-export const SEND_TOOLS = [SEND_TOOL, 'send_media', 'send_poll', 'react', 'unreact', 'delete_message'] as const;
+export const SEND_TOOLS = [SEND_TOOL, 'send_media', 'send_poll', 'react', 'unreact', 'delete_message', 'edit_message'] as const;
+// P111: what a client gets when it calls a send tool while sending is off. It
+// names the exact variable and value, so the fix is one line in the client's
+// config rather than a trip to the docs.
+export const SENDING_OFF_CODE = 'sending_disabled';
+export const SENDING_OFF_ERROR = `Sending is off. To enable it, set ${ENV.allowSend}=1 in this server's environment (for most clients, the env block in your MCP config), then restart your client.`;
 export const MEDIA_KINDS = ['image', 'video', 'audio', 'voice', 'document'] as const;
 
 // A failed send whose message MAY have been delivered. Retrying one of these is
@@ -107,8 +112,7 @@ const SEND_WARNING =
   'If the result has delivery "unknown", the message MAY ALREADY HAVE BEEN SENT: do NOT send it again; ' +
   'check read_messages for that chat instead. On a 429 nothing was sent: wait retry_after seconds before any new attempt.';
 
-// v3 advertised closed objects while stripping unknown fields at runtime.
-// Keep that public schema contract without making v4 parsing strict.
+// Preserve the public closed-object metadata while accepting unknown fields.
 function toolInput<Shape extends z.ZodRawShape>(shape: Shape) {
   return z.object(shape).meta({ additionalProperties: false });
 }
@@ -162,8 +166,8 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
       title: 'Read a conversation',
       description:
         'Read one conversation from this channel\'s message log, newest first: a person or a group. ' +
-        'For a person, both of their WhatsApp addresses (phone number and LID) are read as one timeline where the ' +
-        'channel holds the lid_lookup grant; `merge` says whether that happened, and each message\'s `source_chat` ' +
+        'For a person, both of their WhatsApp addresses (phone number and LID) are read as one timeline when the ' +
+        'channel\'s current linked device has observed the pair; `merge` says whether that happened, and each message\'s `source_chat` ' +
         'says which address it came from. In a group, each sender is one identity (`sender_jid`, with `sender_lid` ' +
         'beside it). Pages hold up to `limit` messages (default 50); when `next_before` is present, pass it as ' +
         '`before` to read the next, older page. Only messages captured while the channel was connected are present, ' +
@@ -289,12 +293,11 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
         'A paused job says why in pause and resumes by itself at pause.resume_at, so do not poll it in a loop and do not start the same list again; only channel_down waits for you. ' +
         'A failed job reports its code and reason in failure (check_failed for an upstream failure). ' +
         'Numbers checked recently are answered from a cache (7 days if on WhatsApp, 24 hours if not) without asking WhatsApp or using the allowance; ' +
-        'set refresh to ask WhatsApp again. There is no way to make a check faster. The channel must be connected and non-sandbox. ' +
+        'set refresh to ask WhatsApp again. There is no way to make a check faster. The channel must be connected. ' +
         'ACCURACY: a check is a point-in-time answer and can be wrong or out of date by the time you use it; ' +
         'it is not a guarantee that a message will be delivered. ' +
-        'The account needs at least one active non-sandbox channel, ' +
-        'including paid, complimentary, promotional or admin grants. Without one, the service returns 403 number_checker_requires_paid_number. ' +
-        'A sandbox request from an eligible account returns 403 number_checker_requires_non_sandbox_channel.',
+        'Full checker access requires at least one active non-sandbox channel, including paid, complimentary, promotional or admin grants. ' +
+        'A channel that is not eligible under the checker policy gets 403 number_checker_requires_paid_number or number_checker_requires_non_sandbox_channel.',
       inputSchema: toolInput({
         numbers: z
           .array(z.string().min(1).max(64))
@@ -382,8 +385,10 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
     );
 
     const sendAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
-    // delete_message removes a message already sent; react replaces and unreact deletes this channel's reaction.
+    // edit_message and delete_message change or remove a message already sent.
     const destructiveAnnotations = { ...sendAnnotations, destructiveHint: true };
+    // react replaces and unreact deletes this channel's reaction, so both are destructive too.
+    const reactionAnnotations = destructiveAnnotations;
     const to = z
       .string()
       .min(1)
@@ -399,13 +404,11 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           'the daily message allowance (sandbox channels), whatever its size. Limits: image JPEG/PNG 5 MiB; video MP4/3GPP 16 MiB; audio ' +
           'AAC/MP4/MP3/AMR/Ogg 16 MiB; voice Ogg Opus 16 MiB; document any type 32 MiB. The type is read from the ' +
           'file, not the URL. A 502 with code media_upload_failed means nothing was sent and a retry is safe; a 429 ' +
-          'gateway_busy (bound "media") means wait retry_after seconds. ' +
+          'gateway_busy means wait retry_after seconds. ' +
           SEND_WARNING,
         inputSchema: toolInput({
           kind: z.enum(MEDIA_KINDS).describe('What to send it as.'),
           to,
-          // v3 validated with WHATWG URL but passed the original value to the API.
-          // v4's URL format trims/rewrites it, so retain validation without transformation.
           url: z.string().refine(value => URL.canParse(value), 'Invalid url').meta({ format: 'uri' })
             .describe('Where the gateway fetches the file.'),
           caption: z.string().min(1).optional().describe('Optional, for image, video and document only.'),
@@ -462,7 +465,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           'A reaction is a message on WhatsApp and counts as one against the daily message allowance (sandbox channels). ' +
           SEND_WARNING,
         inputSchema: toolInput({ message_id: messageId, emoji: z.string().min(1).describe('One emoji.') }),
-        annotations: destructiveAnnotations,
+        annotations: reactionAnnotations,
       },
       async ({ message_id, emoji }) => {
         const problem = messageIdProblem(message_id);
@@ -483,12 +486,31 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           'as one against the daily message allowance (sandbox channels). ' +
           SEND_WARNING,
         inputSchema: toolInput({ message_id: messageId }),
-        annotations: destructiveAnnotations,
+        annotations: reactionAnnotations,
       },
       async ({ message_id }) => {
         const problem = messageIdProblem(message_id);
         if (problem !== null) return fail({ status: null, code: null, error: problem });
         return sendResult(await client.request('DELETE', client.sessionUrl('messages', message_id, 'reaction')), 'read_messages');
+      },
+    );
+
+    server.registerTool(
+      'edit_message',
+      {
+        title: 'Edit a text message',
+        description:
+          'Replace the text of a message this channel sent less than 15 minutes ago. The channel log identifies ' +
+          'the chat from the message ID. An edit counts as one message against the daily message allowance (sandbox channels). ' +
+          SEND_WARNING,
+        inputSchema: toolInput({ message_id: messageId, text: z.string().min(1).describe('The replacement text.') }),
+        annotations: destructiveAnnotations,
+      },
+      async ({ message_id, text }) => {
+        const problem = messageIdProblem(message_id);
+        if (problem !== null) return fail({ status: null, code: null, error: problem });
+        if (text.trim() === '') return fail({ status: null, code: null, error: 'text is required' });
+        return sendResult(await client.request('PATCH', client.sessionUrl('messages', message_id), { text }), 'read_messages');
       },
     );
 
@@ -511,7 +533,36 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
         return sendResult(await client.request('DELETE', client.sessionUrl('messages', message_id)), 'read_messages');
       },
     );
+  } else {
+    refuseSendToolsByName(server);
   }
 
   return server;
+}
+
+// With sending off the send tools stay UNREGISTERED (not listed, no code path
+// to a send endpoint). The SDK would answer a call to one with a bare
+// "Tool send_text not found", which tells the user nothing. This wraps the SDK's
+// own tools/call handler: a SEND_TOOLS name gets SENDING_OFF_ERROR and makes no
+// request; every other name goes to the SDK handler unchanged.
+// If the SDK stops storing handlers this way, warn once on stderr (stdout is the
+// MCP channel) and keep serving reads with the SDK's "not found"; never throw at
+// startup. The send-gate test pins the wrap, so SDK drift still fails our CI.
+type CallHandler = (request: unknown, extra: unknown) => Promise<unknown>;
+export function refuseSendToolsByName(server: McpServer): void {
+  const method = CallToolRequestSchema.shape.method.value;
+  const handlers = (server.server as unknown as { _requestHandlers?: Map<string, CallHandler> })._requestHandlers;
+  const sdkHandler = handlers instanceof Map ? handlers.get(method) : undefined;
+  if (!(handlers instanceof Map) || typeof sdkHandler !== 'function') {
+    process.stderr.write(`warning: refuseSendToolsByName: no ${method} handler to wrap; send tools answer "not found"\n`);
+    return;
+  }
+  const sendNames = new Set<string>(SEND_TOOLS);
+  handlers.set(method, async (request, extra) => {
+    const name = (request as { params?: { name?: unknown } }).params?.name;
+    if (typeof name === 'string' && sendNames.has(name)) {
+      return fail({ status: null, code: SENDING_OFF_CODE, error: SENDING_OFF_ERROR });
+    }
+    return sdkHandler(request, extra);
+  });
 }

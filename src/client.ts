@@ -106,14 +106,14 @@ export class GatewayClient {
     return value;
   }
 
-  async request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<ApiResult> {
+  async request(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown): Promise<ApiResult> {
     // Installation can start without credentials. No request, including a
     // send, may leave this boundary until both channel credentials exist.
     if (this.config.token === '' || this.config.channel === '') {
       return {
         ok: false, status: null, code: 'not_configured',
-        error: `HelloHop is not configured: get a free sandbox token at https://hellohop.app, ` +
-          `set ${ENV.token} and ${ENV.channel}, then restart the agent. Number checks require a non-sandbox channel.`,
+        error: `HelloHop is not configured: get a free sandbox token at https://hellohop.app?utm_source=mcp&utm_medium=docs&utm_campaign=mcp-setup, ` +
+          `set ${ENV.token} and ${ENV.channel}, then restart the agent.`,
       };
     }
     const headers: Record<string, string> = {
@@ -183,7 +183,9 @@ export class GatewayClient {
       error:
         typeof obj.error === 'string'
           ? this.redact(obj.error)
-          : `HTTP ${res.status} without the documented {code, error} body`,
+          : res.status === 429 && typeof obj.code === 'string'
+            ? this.redact(obj.code)
+            : `HTTP ${res.status} without the documented {code, error} body`,
     };
     const retryAfter = retryAfterSeconds(obj.retry_after, res.headers.get('Retry-After'));
     if (retryAfter !== undefined) failure.retry_after = retryAfter;

@@ -30,7 +30,7 @@ describe('list_chats', () => {
     expect(result.isError).toBeFalsy();
     expect(objectOf(result)).toEqual(body);
     expect(calls).toHaveLength(1);
-    // The edge drops query strings (internal/edge/passthrough.go relay), so
+    // The edge drops query strings, so
     // none is sent: a `limit` here would look honoured and never be.
     expectReadRequest(calls[0]!, `${BASE}/chats`);
   });
@@ -62,8 +62,8 @@ describe('channel_status', () => {
 
 describe('read_messages', () => {
   it('sends the chat JID LITERALLY in the path: `@` unencoded, no `%` anywhere', async () => {
-    // The public edge matches the raw path and refuses any `%`
-    // (internal/edge/policy.go opAllowed), so encodeURIComponent's
+    // The public edge matches the raw path and refuses any `%`,
+    // so encodeURIComponent's
     // `15551234567%40s.whatsapp.net` would be a 404 there.
     const body = { messages: [{ id: 'M1', text: 'hi' }], source: 'log' };
     const { fetch, calls } = fakeFetch({ body });
@@ -130,6 +130,24 @@ describe('error mapping', () => {
     expect(details.code).toBe('unauthorized');
     expect(details.error).toBe('missing bearer token');
     expect(details).not.toHaveProperty('retry_after');
+  });
+
+  it.each([
+    ['rate_limited', 2],
+    ['daily_cap_group_add', 3600],
+    ['whatsapp_rate_limited', null],
+    ['queue_full', null],
+  ])('D613: a minimal %s refusal is supported without prose or an invented wait', async (code, retry_after) => {
+    const { fetch, calls } = fakeFetch({ status: 429, body: { code, retry_after } });
+    const client = await connect(baseConfig(), fetch);
+    const result = await client.callTool({ name: 'list_chats', arguments: {} });
+    expect(result.isError).toBe(true);
+    const details = objectOf(result);
+    expect(details.code).toBe(code);
+    expect(details.error).toBe(code);
+    if (retry_after === null) expect(details).not.toHaveProperty('retry_after');
+    else expect(details.retry_after).toBe(retry_after);
+    expect(calls).toHaveLength(1);
   });
 
   it('429 carries retry_after from the body, and is NOT retried', async () => {

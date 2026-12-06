@@ -20,6 +20,7 @@ const fields = {
   send_poll: [['to', 'question', 'options'], ['multiple']],
   react: [['message_id', 'emoji'], []],
   unreact: [['message_id'], []],
+  edit_message: [['message_id', 'text'], []],
   delete_message: [['message_id'], []],
 } as const;
 
@@ -27,7 +28,7 @@ it('preserves required and optional fields for every published tool', async () =
   const client = await connect(baseConfig({ allowSend: true }), fakeFetch().fetch);
   try {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     expect(tools.map(t => t.name).sort()).toEqual(Object.keys(fields).sort());
     for (const tool of tools) {
       const [required, optional] = fields[tool.name as keyof typeof fields];
@@ -42,7 +43,7 @@ it('preserves the published additionalProperties metadata without rejecting unkn
   const client = await connect(baseConfig({ allowSend: true }), fakeFetch().fetch);
   try {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     for (const tool of tools) {
       const empty = tool.name === 'list_chats' || tool.name === 'list_groups';
       expect(tool.inputSchema.additionalProperties, tool.name).toBe(empty ? undefined : false);
