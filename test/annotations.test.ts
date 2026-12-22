@@ -16,6 +16,9 @@ const EXPECTED_DESTRUCTIVE: Record<string, boolean> = {
   get_community: false,
   list_community_subgroups: false,
   get_contact: false,
+  lookup_lid: false,
+  lookup_phone: false,
+  recent_sends: false,
   send_text: false,
   send_media: false,
   send_poll: false,
@@ -67,8 +70,8 @@ describe("MCP tool annotations", () => {
     const { fetch } = fakeFetch();
     const client = await connect(baseConfig({ allowSend: true }), fetch);
     const tools = (await client.listTools()).tools;
-    // Positive control: the allow-list is the 16 known tools and the walk saw them all.
-    expect(Object.keys(EXPECTED_DESTRUCTIVE).length).toBe(16);
+    // Positive control: the allow-list is the 19 known tools and the walk saw them all.
+    expect(Object.keys(EXPECTED_DESTRUCTIVE).length).toBe(19);
     expect(DESTRUCTIVE.sort()).toEqual(["delete_message", "edit_message", "react", "unreact"]);
     for (const t of tools) {
       expect(t.name in EXPECTED_DESTRUCTIVE, `${t.name}: classify this tool in EXPECTED_DESTRUCTIVE`).toBe(true);

@@ -48,9 +48,9 @@ LEAKS = {
     'private_host': (r'(?i)(?:\b(?:box[0-9]+)\b|\b[a-z0-9.-]+\.(?:internal|local|lan)\b|\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})\b)', 'service.' + 'internal'),
 }
 RULES = {name: re.compile(pattern.encode()) for name, (pattern, _) in {**SHAPES, **LEAKS}.items()}
-# These two tests exercise other packages in the canonical repository. They
+# These three tests exercise other packages in the canonical repository. They
 # remain tested there, and are the only authored files omitted from the mirror.
-OMIT = {'test/plugin-bundle.test.ts', 'test/install-snippets.test.ts'}
+OMIT = {'test/plugin-bundle.test.ts', 'test/install-snippets.test.ts', 'test/public-routes.test.ts'}
 GENERATED = {'node_modules', 'dist', '__pycache__'}
 
 

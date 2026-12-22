@@ -85,6 +85,20 @@ describe('the send gate covers every send tool', () => {
 });
 
 describe('send_media', () => {
+  for (const kind of ['image', 'video', 'document']) {
+    it(`forwards caption mentions for ${kind}`, async () => {
+      const { fetch, calls } = fakeFetch({ body: { id: 'M1', status: 'server_ack' } });
+      const client = await connect(baseConfig({ allowSend: true }), fetch);
+      const result = await client.callTool({ name: 'send_media', arguments: {
+        kind, to: '+15551234567', url: 'https://example.com/f',
+        caption: 'Hi @15551234568', mentions: ['15551234568', '15551234569@s.whatsapp.net'],
+      } });
+      expect(result.isError).toBeFalsy();
+      expect(calls).toHaveLength(1);
+      expect(JSON.parse(calls[0]!.body!).mentions).toEqual(['15551234568', '15551234569@s.whatsapp.net']);
+    });
+  }
+
   for (const kind of MEDIA_KINDS) {
     it(`POSTs ${kind} to messages/${kind} with only the fields given`, async () => {
       const ack = { id: 'M1', status: 'server_ack' };
@@ -101,6 +115,14 @@ describe('send_media', () => {
       expect(JSON.parse(calls[0]!.body!)).toEqual(want);
     });
   }
+  it('rejects null, non-array and non-person mentions before requesting', async () => {
+    const { fetch, calls } = fakeFetch();
+    const client = await connect(baseConfig({ allowSend: true }), fetch);
+    for (const mentions of [null, '15551234567', {}, [null], [3], ['120363000000000000@g.us']]) {
+      await refused(client, 'send_media', { kind: 'image', to: '15551234567', url: 'https://example.com/a', mentions });
+    }
+    expect(calls).toHaveLength(0);
+  });
   it('refuses a kind outside the five and a url that is not a URL, with zero requests', async () => {
     const { fetch, calls } = fakeFetch();
     const client = await connect(baseConfig({ allowSend: true }), fetch);

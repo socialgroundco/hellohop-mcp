@@ -30,6 +30,9 @@ export const READ_TOOLS = [
   'get_community',
   'list_community_subgroups',
   'get_contact',
+  'lookup_lid',
+  'lookup_phone',
+  'recent_sends',
 ] as const;
 // D484: the number checker. Not a read (it creates a background check on the
 // channel's own number) and not a send (no message leaves it), so it is neither
@@ -128,6 +131,9 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
       title: 'Channel status',
       description:
         `Read this channel's state from ${BRAND.productName}: whether the number is linked and connected. ` +
+        'stand_down is an optional reporting object with code and since. Since is the stand-down time in Unix epoch milliseconds. ' +
+        'It survives Connect/reconnect and core restarts for 24 hours from since, then is omitted; reconnecting never renews that window. ' +
+        'This reports an event and adds no linking or sending restriction. ' +
         'Set include_safety to also read the channel\'s health readings and overall verdict.',
       inputSchema: toolInput({
         include_safety: z
@@ -153,11 +159,22 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
       description:
         `List the chats ${BRAND.productName} has observed on this channel, from its own message log. ` +
         'This is not the account\'s full chat list: chats with no activity since the number was linked are absent. ' +
-        'Returns up to 100 chats; the public API does not accept paging parameters.',
-      inputSchema: {},
+        'Each item has name (or null) and type (group or dm). Group names can lag up to 1 hour while the channel is connected. ' +
+        'Use name to search by a case-insensitive substring before applying limit. The default limit is 100.',
+      inputSchema: toolInput({
+        name: z.string().max(200).optional().describe('Case-insensitive substring of the stored name, at most 200 characters, applied before the limit.'),
+        limit: z.number().int().min(1).max(500).optional().describe('Maximum matching chats, default 100.'),
+      }),
       annotations: readOnly,
     },
-    async () => toResult(await client.request('GET', client.sessionUrl('chats'))),
+    async ({ name, limit }) => {
+      const params = new URLSearchParams();
+      if (name !== undefined) params.set('name', name);
+      if (limit !== undefined) params.set('limit', String(limit));
+      const query = params.toString();
+      const url = client.sessionUrl('chats');
+      return toResult(await client.request('GET', query ? `${url}?${query}` : url));
+    },
   );
 
   server.registerTool(
@@ -170,9 +187,15 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
         'channel\'s current linked device has observed the pair; `merge` says whether that happened, and each message\'s `source_chat` ' +
         'says which address it came from. In a group, each sender is one identity (`sender_jid`, with `sender_lid` ' +
         'beside it). Pages hold up to `limit` messages (default 50); when `next_before` is present, pass it as ' +
-        '`before` to read the next, older page. Only messages captured while the channel was connected are present, ' +
+        '`before` to read the next, older page. Pass `next_after` as `after` to poll strictly newer messages, oldest first. ' +
+        'Keep the last nonempty next_after on an empty page. Together, after and before bound an exclusive range; after must precede before. ' +
+        'Cursors use timestamp then message id; late arrivals behind the cursor need an overlapping read with deduplication. ' +
+        'Only messages captured while the channel was connected are present, ' +
         'plus history the phone sent if the channel stores it (`source: history_sync`). Every page read is recorded ' +
-        'in the channel\'s API access records.',
+        'in the channel\'s API access records. Tagged JIDs have `mention_details` with a local name or null; ' +
+        'the original text and JIDs are preserved. Check `subtype` or `reason` for kind details. ' +
+        'For attachments with `media_available: true`, use an authenticated GET to `media_fetch_path` on the API origin. ' +
+        'The path already includes /v1. False means availability could not be confirmed. Unset media auto-download saves zero categories.',
       inputSchema: toolInput({
         chat: z
           .string()
@@ -187,15 +210,21 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           .regex(/^[A-Za-z0-9_-]{1,256}$/)
           .optional()
           .describe('The next_before value of a previous page, exactly as returned.'),
+        after: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]{1,256}$/)
+          .optional()
+          .describe('A next_after cursor (same type as next_before): return strictly newer messages, oldest first. Keep it when a poll is empty.'),
       }),
       annotations: readOnly,
     },
-    async ({ chat, limit, before }) => {
+    async ({ chat, limit, before, after }) => {
       const problem = chatSegmentProblem(chat);
       if (problem !== null) return fail({ status: null, code: null, error: problem });
       const query = new URLSearchParams();
       if (limit !== undefined) query.set('limit', String(limit));
       if (before !== undefined) query.set('before', before);
+      if (after !== undefined) query.set('after', after);
       const qs = query.toString();
       const url = client.sessionUrl('chats', chat, 'messages') + (qs === '' ? '' : `?${qs}`);
       return toResult(await client.request('GET', url));
@@ -274,6 +303,56 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
       annotations: readOnly,
     },
     async ({ who }) => segmentRead(['contacts', who])(),
+  );
+
+  const lidLookupDescription =
+    "Reads only mappings observed by the channel's current linked device. It makes no call to WhatsApp. " +
+    'LID lookup is available on every linked channel and does not need the lid_lookup grant. ' +
+    'An unknown mapping returns 200 with {}; neither queried side is echoed.';
+
+  server.registerTool(
+    'lookup_lid',
+    {
+      title: 'Look up the LID for a phone number',
+      description: lidLookupDescription,
+      inputSchema: toolInput({
+        phone: z.string().regex(/^\+?[0-9]{6,20}$/).describe('Phone number, 6 to 20 digits with an optional leading +.'),
+      }),
+      annotations: readOnly,
+    },
+    async ({ phone }) => segmentRead(['lids', 'pn', phone])(),
+  );
+
+  server.registerTool(
+    'lookup_phone',
+    {
+      title: 'Look up the phone number for a LID',
+      description: lidLookupDescription,
+      inputSchema: toolInput({
+        lid: z.string().regex(/^[0-9]+@lid$/).describe('A LID: digits followed by the literal @lid.'),
+      }),
+      annotations: readOnly,
+    },
+    async ({ lid }) => segmentRead(['lids', lid])(),
+  );
+
+  server.registerTool(
+    'recent_sends',
+    {
+      title: "Read this channel's recent send outcomes",
+      description:
+        "Read recent send outcomes for this channel's durable identity, newest first. " +
+        'Message text, media, quoted content and contact names are absent. ' +
+        'Only unconfirmed sends are recorded as failures; pre-send refusals have no row.',
+      inputSchema: toolInput({
+        limit: z.number().int().min(1).max(200).optional().describe('Maximum rows; default 50.'),
+      }),
+      annotations: readOnly,
+    },
+    async ({ limit }) => {
+      const url = client.sessionUrl('recent-sends');
+      return toResult(await client.request('GET', limit === undefined ? url : `${url}?limit=${limit}`));
+    },
   );
 
   // THE NUMBER CHECKER (D484). One tool, two uses: start a check from a short
@@ -412,14 +491,16 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           url: z.string().refine(value => URL.canParse(value), 'Invalid url').meta({ format: 'uri' })
             .describe('Where the gateway fetches the file.'),
           caption: z.string().min(1).optional().describe('Optional, for image, video and document only.'),
+          mentions: z.array(z.string().regex(/^(\+?[0-9]+|[0-9]+@(s\.whatsapp\.net|c\.us|lid))$/)).optional(),
           filename: z.string().min(1).optional().describe('Optional, for document only: the name the recipient sees.'),
           mime_type: z.string().min(1).optional().describe('Optional, for document only.'),
         }),
         annotations: sendAnnotations,
       },
-      async ({ kind, to, url, caption, filename, mime_type }) => {
-        const body: Record<string, string> = { to, url };
+      async ({ kind, to, url, caption, mentions, filename, mime_type }) => {
+        const body: Record<string, unknown> = { to, url };
         if (caption !== undefined) body.caption = caption;
+        if (mentions !== undefined) body.mentions = mentions;
         if (filename !== undefined) body.filename = filename;
         if (mime_type !== undefined) body.mime_type = mime_type;
         return sendResult(await client.request('POST', client.sessionUrl('messages', kind), body), 'read_messages');
@@ -523,6 +604,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           'message answers 403 not_own_message; an older one 409 revoke_window_passed; one the channel has no record ' +
           'of 404 message_not_found. Deleting a message already deleted answers status already_revoked and sends ' +
           'nothing. The delete is a message on WhatsApp and counts as one against the daily message allowance (sandbox channels). ' +
+          'A server_ack status means WhatsApp\'s servers accepted the unsend. It does not confirm that the recipient\'s device received it. If the receiver already lists message.status and a message.status webhook arrives with status delivered and the id returned by this call in its ids, the unsend reached a device. WhatsApp may not send that receipt, and it does not prove the message left their screen, so the recipient view is the only sure check. ' +
           SEND_WARNING,
         inputSchema: toolInput({ message_id: messageId }),
         annotations: destructiveAnnotations,

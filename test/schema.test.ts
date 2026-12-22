@@ -7,16 +7,19 @@ import { baseConfig, connect, fakeFetch } from './helpers.js';
 
 const fields = {
   channel_status: [[], ['include_safety']],
-  list_chats: [[], []],
-  read_messages: [['chat'], ['limit', 'before']],
+  list_chats: [[], ['name', 'limit']],
+  read_messages: [['chat'], ['limit', 'before', 'after']],
   list_groups: [[], []],
   get_group: [['group'], []],
   get_community: [['community'], []],
   list_community_subgroups: [['community'], []],
   get_contact: [['who'], []],
+  lookup_lid: [['phone'], []],
+  lookup_phone: [['lid'], []],
+  recent_sends: [[], ['limit']],
   check_numbers: [[], ['numbers', 'job_id', 'refresh', 'offset', 'limit', 'status']],
   send_text: [['to', 'text'], ['quoted']],
-  send_media: [['kind', 'to', 'url'], ['caption', 'filename', 'mime_type']],
+  send_media: [['kind', 'to', 'url'], ['caption', 'mentions', 'filename', 'mime_type']],
   send_poll: [['to', 'question', 'options'], ['multiple']],
   react: [['message_id', 'emoji'], []],
   unreact: [['message_id'], []],
@@ -28,7 +31,7 @@ it('preserves required and optional fields for every published tool', async () =
   const client = await connect(baseConfig({ allowSend: true }), fakeFetch().fetch);
   try {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(16);
+    expect(tools).toHaveLength(19);
     expect(tools.map(t => t.name).sort()).toEqual(Object.keys(fields).sort());
     for (const tool of tools) {
       const [required, optional] = fields[tool.name as keyof typeof fields];
@@ -43,9 +46,9 @@ it('preserves the published additionalProperties metadata without rejecting unkn
   const client = await connect(baseConfig({ allowSend: true }), fakeFetch().fetch);
   try {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(16);
+    expect(tools).toHaveLength(19);
     for (const tool of tools) {
-      const empty = tool.name === 'list_chats' || tool.name === 'list_groups';
+      const empty = tool.name === 'list_groups';
       expect(tool.inputSchema.additionalProperties, tool.name).toBe(empty ? undefined : false);
     }
     // Positive control: an unknown field is still accepted, as in v3.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4
+
+- Read-only tools `lookup_lid`, `lookup_phone` and `recent_sends`: look up the LID for a phone number, look up the phone number for a LID, and read recent send outcomes for your channel.
+- `channel_status`: `stand_down` is an optional reporting object with `code` and `since`. This reports an event and adds no linking or sending restriction.
+- `list_chats` returns `name` and `type` (`group` or `dm`). Search by `name` before applying `limit`. Group names can lag up to 1 hour while the channel is connected.
+- `read_messages` accepts `after` to poll newer stored messages oldest first, with `next_after` for continuation. Combine it with `before` for an exclusive bounded range; keep the previous cursor on empty polls.
+
 ## 0.4.3
 
 - The new direct dependencies exist only to raise transitive security floors: fresh installs now resolve patched versions of the process-spawning and HTTP-parsing packages the MCP SDK pulls in.

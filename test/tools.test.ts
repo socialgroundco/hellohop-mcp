@@ -22,6 +22,22 @@ function expectReadRequest(call: { method: string; url: string; headers: Headers
 }
 
 describe('list_chats', () => {
+  it('forwards the name filter and limit and returns the named chat', async () => {
+    const chat = { chat_jid: '123@g.us', name: 'Support + cafés', type: 'group' };
+    const { fetch, calls } = fakeFetch({ body: { chats: [chat] } });
+    const client = await connect(baseConfig(), fetch);
+    try {
+      const result = await client.callTool({ name: 'list_chats', arguments: { name: chat.name, limit: 1 } });
+      expect(result.isError).toBeFalsy();
+      expect(objectOf(result)).toEqual({ chats: [chat] });
+      expect(calls).toHaveLength(1);
+      expectReadRequest(calls[0]!, `${BASE}/chats?name=Support+%2B+caf%C3%A9s&limit=1`);
+      const { tools } = await client.listTools();
+      expect(tools.find(tool => tool.name === 'list_chats')?.description).toContain('Group names can lag up to 1 hour');
+    } finally {
+      await client.close();
+    }
+  });
   it('GETs {base}/sessions/{channel}/chats with the bearer, no query string, and returns the body', async () => {
     const body = { chats: [{ jid: '15551234567@s.whatsapp.net' }], source: 'log' };
     const { fetch, calls } = fakeFetch({ body });
@@ -37,6 +53,25 @@ describe('list_chats', () => {
 });
 
 describe('channel_status', () => {
+  it('describes and preserves the optional stand-down report with or without safety', async () => {
+    const stand_down = { code: 'stream_replaced', since: 1795219200000 };
+    const session = { name: 'chan_1', state: 'CONNECTED', stand_down };
+    const safety = { overall: 'good', indicators: [] };
+    const { fetch } = fakeFetch({ body: session }, { body: session }, { body: safety });
+    const client = await connect(baseConfig(), fetch);
+    try {
+      const description = (await client.listTools()).tools.find(t => t.name === 'channel_status')?.description;
+      expect(description).toContain('stand_down');
+      expect(description).toContain('Unix epoch milliseconds');
+      expect(description).toContain('24 hours');
+      expect(description).toContain('adds no linking or sending restriction');
+      const plain = await client.callTool({ name: 'channel_status', arguments: {} });
+      expect(objectOf(plain)).toEqual(session);
+      const combined = await client.callTool({ name: 'channel_status', arguments: { include_safety: true } });
+      expect(objectOf(combined)).toEqual({ session, safety });
+    } finally { await client.close(); }
+  });
+
   it.each([{ capabilities: ['messages', 'groups', 'communities', 'contacts', 'lid_lookup', 'number_checks'] }, { capabilities: [] }])('preserves Capabilities %j in the default session response', async ({ capabilities }) => {
     const body = { name: 'chan_1', state: 'CONNECTED', capabilities };
     const { fetch, calls } = fakeFetch({ body });
@@ -61,11 +96,48 @@ describe('channel_status', () => {
 });
 
 describe('read_messages', () => {
+  it('forwards after alone and in a bounded range, rejecting malformed after before HTTP', async () => {
+    const body = { messages: [{ id: 'B' }], next_after: 'MToxMDA6Qg' };
+    const { fetch, calls } = fakeFetch({ body });
+    const client = await connect(baseConfig(), fetch);
+    const chat = '15551234567@s.whatsapp.net';
+    for (const args of [
+      { after: 'MToxMDA6QQ' },
+      { after: 'MToxMDA6QQ', before: 'MToxMDA6Qw', limit: 2 },
+    ]) {
+      const result = await client.callTool({
+        name: 'read_messages',
+        arguments: { chat, ...args },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(objectOf(result)).toEqual(body);
+    }
+    expect(calls.map((c) => c.url)).toEqual([
+      `${BASE}/chats/${chat}/messages?after=MToxMDA6QQ`,
+      `${BASE}/chats/${chat}/messages?limit=2&before=MToxMDA6Qw&after=MToxMDA6QQ`,
+    ]);
+    for (const after of ['', 'a+b', 'x'.repeat(257)]) {
+      const result = await client.callTool({
+        name: 'read_messages',
+        arguments: { chat, after },
+      });
+      expect(result.isError).toBe(true);
+    }
+    expect(calls).toHaveLength(2);
+  });
   it('sends the chat JID LITERALLY in the path: `@` unencoded, no `%` anywhere', async () => {
     // The public edge matches the raw path and refuses any `%`,
     // so encodeURIComponent's
     // `15551234567%40s.whatsapp.net` would be a 404 there.
-    const body = { messages: [{ id: 'M1', text: 'hi' }], source: 'log' };
+    const mediaID = 'a'.repeat(64) + '.jpg';
+    const body = {
+      messages: [{
+        id: 'M1', type: 'image', text: 'hi', mentions: ['123@lid'], media_id: mediaID,
+        mention_details: [{ jid: '123@lid', name: null }],
+        media_available: true, media_fetch_path: `/v1/sessions/pilot/media/${mediaID}`,
+      }],
+      source: 'log',
+    };
     const { fetch, calls } = fakeFetch({ body });
     const client = await connect(baseConfig(), fetch);
     for (const chat of ['15551234567@s.whatsapp.net', '120363000000000000@g.us', '123456789@lid', '+15551234567']) {

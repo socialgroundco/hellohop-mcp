@@ -103,6 +103,7 @@ describe('startup', () => {
       channel_status: { include_safety: true }, list_chats: {}, read_messages: { chat: '123@s.whatsapp.net' },
       list_groups: {}, get_group: { group: '123@g.us' }, get_community: { community: '123@g.us' },
       list_community_subgroups: { community: '123@g.us' }, get_contact: { who: '123@s.whatsapp.net' },
+      lookup_lid: { phone: '12025550123' }, lookup_phone: { lid: '123@lid' }, recent_sends: {},
       check_numbers: { numbers: ['+66900000000'] }, send_text: { to: '+66900000000', text: 'test' },
       send_media: { kind: 'image', to: '+66900000000', url: 'https://example.test/image.png' },
       send_poll: { to: '+66900000000', question: 'test?', options: ['yes', 'no'] },
