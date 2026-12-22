@@ -3,17 +3,26 @@
 
 HelloHop is an independent WhatsApp API for developers: send and receive messages, automate groups and communities, and get signed webhooks.
 
+**Requires Node.js 22 or later** (check with `node -v`).
+
 This is the HelloHop MCP server. It lets an MCP client (for example Claude Desktop, Claude Code or Cursor) work with one channel of the public API: read the channel's status, the chats it has observed, recent messages, its groups and communities, and a contact. Sending (a text, media by URL, a poll, a reaction) is **off by default** and available only when you turn it on. Docs: https://hellohop.app/docs/mcp?utm_source=github&utm_medium=readme&utm_campaign=mcp-readme. HelloHop is not affiliated with or endorsed by WhatsApp or Meta.
 
 ## Install
 
-Requires Node.js 22 or later. Run it with `npx`, no separate install step:
+1. **Link your WhatsApp number in the console.** [Get the free sandbox](https://hellohop.app/?utm_source=github&utm_medium=readme&utm_campaign=mcp-readme): sign in with your email, press **Link your number** on the channel's row (also **Link number** in its menu), then scan the QR code in WhatsApp or use the pairing code.
+2. **Copy your channel ID, not your phone number.** It is the ID printed under the channel's name on its row, with a copy button beside it.
+3. **Create your API key.** Right after the number connects, press **Create API key** and copy the key; it is shown only once. Later, use that number's **Settings** (**Create API key** or **Replace key**).
+4. **Add the server to your client** with those two values: [Claude Desktop](#claude-desktop), [Claude Code](#claude-code), [Cline](#cline) or [Cursor](#cursor). Replace `<YOUR_API_KEY>` and `<YOUR_CHANNEL_ID>`, angle brackets included.
+
+Your client starts the server with this command, so there is no separate install step and you do not need to run it yourself:
 
 ```sh
 npx -y hellohop-mcp
 ```
 
-Your MCP client starts the server for you once it is configured (see Claude Desktop and Claude Code below). The server reads its settings from the environment variables listed under Environment.
+The examples do not name a version. To stay on one version, write `hellohop-mcp@0.4.4` in place of `hellohop-mcp`.
+
+What to expect: the server reads only the chats and messages your channel has seen since you linked it. Groups and communities are read from WhatsApp when you ask. `check_numbers` is always on and sends no message. `get_contact` needs a connected channel. Sending is off until you set `GATEWAY_ALLOW_SEND=1`.
 
 **Enable sending (optional):** set `GATEWAY_ALLOW_SEND=1` in the server's environment; each client section below shows the exact line. It is off by default so that text in messages the agent reads cannot make it send from your number. Read the cautions further down this page before you turn it on.
 
@@ -110,8 +119,8 @@ Add an entry to `mcpServers` in `claude_desktop_config.json`:
       "command": "npx",
       "args": ["-y", "hellohop-mcp"],
       "env": {
-        "GATEWAY_API_TOKEN": "<CHANNEL_TOKEN>",
-        "GATEWAY_CHANNEL_ID": "<CHANNEL_ID>"
+        "GATEWAY_API_TOKEN": "<YOUR_API_KEY>",
+        "GATEWAY_CHANNEL_ID": "<YOUR_CHANNEL_ID>"
       }
     }
   }
@@ -126,14 +135,35 @@ Restart Claude Desktop after editing the file.
 
 ```sh
 claude mcp add hellohop-mcp \
-  -e GATEWAY_API_TOKEN=<CHANNEL_TOKEN> \
-  -e GATEWAY_CHANNEL_ID=<CHANNEL_ID> \
+  -e "GATEWAY_API_TOKEN=<YOUR_API_KEY>" \
+  -e "GATEWAY_CHANNEL_ID=<YOUR_CHANNEL_ID>" \
   -- npx -y hellohop-mcp
 ```
 
 **Enable sending (optional):** add `-e GATEWAY_ALLOW_SEND=1` before `--`. If you already added the server, remove it and run the command again with the flag. It is off by default so that text in messages the agent reads cannot make it send from your number.
 
-Both clients store the token in their configuration file in plain text. Use the channel's own token, never an operator credential.
+## Cline
+
+In the Cline panel, click the **MCP Servers** icon, open the **Configure** tab and click **Configure MCP Servers**. The Cline CLI uses `~/.cline/data/settings/cline_mcp_settings.json`. Add this entry ([Cline docs](https://docs.cline.bot/mcp/configuring-mcp-servers)):
+
+```json
+{
+  "mcpServers": {
+    "hellohop": {
+      "command": "npx",
+      "args": ["-y", "hellohop-mcp"],
+      "env": {
+        "GATEWAY_API_TOKEN": "<YOUR_API_KEY>",
+        "GATEWAY_CHANNEL_ID": "<YOUR_CHANNEL_ID>"
+      },
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
+
+**Enable sending (optional):** add `"GATEWAY_ALLOW_SEND": "1"` to `env`. It is off by default so that text in messages the agent reads cannot make it send from your number.
 
 ## Cursor
 
@@ -145,10 +175,10 @@ Add the same entry to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
     "hellohop": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "hellohop-mcp@0.4.4"],
+      "args": ["-y", "hellohop-mcp"],
       "env": {
-        "GATEWAY_API_TOKEN": "<CHANNEL_TOKEN>",
-        "GATEWAY_CHANNEL_ID": "<CHANNEL_ID>"
+        "GATEWAY_API_TOKEN": "<YOUR_API_KEY>",
+        "GATEWAY_CHANNEL_ID": "<YOUR_CHANNEL_ID>"
       }
     }
   }
@@ -156,6 +186,8 @@ Add the same entry to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
 ```
 
 **Enable sending (optional):** add `"GATEWAY_ALLOW_SEND": "1"` to `env`. It is off by default so that text in messages the agent reads cannot make it send from your number.
+
+Every client on this page stores the key in its configuration file in plain text. Use the channel's own key, never an operator credential.
 
 ## Example requests
 
