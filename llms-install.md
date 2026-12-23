@@ -9,7 +9,7 @@ Instructions for an AI assistant setting up this server for a user.
    - an API key: press **Create API key** right after the number connects (shown once), or later in that number's **Settings** (**Create API key** or **Replace key**).
 
    Do not print the API key or repeat it back. Do not show the settings file after you write it. If the user would rather not paste the key in chat, write the entry with the placeholder and ask them to replace it in the file.
-4. Add this entry to the client's MCP settings file, replacing both placeholders, angle brackets included. README.md names the file or command for each client. If the file already has `mcpServers`, add `hellohop` inside it and keep the other entries:
+4. Add this entry to the MCP settings file of the app you are running in. You are inside the client: write the entry yourself, even if the user named no client. README.md names the file or command for each client (Cline CLI: `~/.cline/data/settings/cline_mcp_settings.json`). Replace both placeholders, angle brackets included. If the file already has `mcpServers`, add `hellohop` inside it and keep the other entries. Do not start the server from a script of your own:
 
 ```json
 {
@@ -30,7 +30,7 @@ Instructions for an AI assistant setting up this server for a user.
 
 `GATEWAY_API_URL` is optional; leave it out. `check_numbers` is always on and sends no message.
 
-5. Ask the user to restart the client, then call `channel_status`.
+5. New MCP servers load when the client starts. Ask the user to restart it, then call `channel_status` through the client's own MCP tools. Do not call the tools before that.
    - A status answer: setup works.
    - `unauthorized`: the API key or the channel ID is wrong. A placeholder left in the key, or a phone number used as the channel ID, also gives this.
    - `not_configured`: the key or the channel ID is missing.
