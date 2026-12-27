@@ -24,7 +24,7 @@ const fields = {
   react: [['message_id', 'emoji'], []],
   unreact: [['message_id'], []],
   edit_message: [['message_id', 'text'], []],
-  delete_message: [['message_id'], []],
+  delete_message: [['message_id'], ['as_admin']],
 } as const;
 
 it('preserves required and optional fields for every published tool', async () => {
@@ -39,6 +39,15 @@ it('preserves required and optional fields for every published tool', async () =
       expect(Object.keys(tool.inputSchema.properties ?? {}).sort(), tool.name)
         .toEqual([...required, ...optional].sort());
     }
+  } finally { await client.close(); }
+});
+
+it('publishes delete_message as_admin as a boolean', async () => {
+  const client = await connect(baseConfig({ allowSend: true }), fakeFetch().fetch);
+  try {
+    const { tools } = await client.listTools();
+    const tool = tools.find(t => t.name === 'delete_message');
+    expect(tool?.inputSchema.properties?.as_admin).toMatchObject({ type: 'boolean' });
   } finally { await client.close(); }
 });
 

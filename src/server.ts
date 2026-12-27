@@ -464,7 +464,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
     );
 
     const sendAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
-    // edit_message and delete_message change or remove a message already sent.
+    // edit_message and delete_message change or remove an existing message.
     const destructiveAnnotations = { ...sendAnnotations, destructiveHint: true };
     // react replaces and unreact deletes this channel's reaction, so both are destructive too.
     const reactionAnnotations = destructiveAnnotations;
@@ -600,19 +600,28 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
       {
         title: 'Delete a message for everyone',
         description:
-          'Delete for everyone a message this channel\'s number sent, within 48 hours of sending. Someone else\'s ' +
-          'message answers 403 not_own_message; an older one 409 revoke_window_passed; one the channel has no record ' +
-          'of 404 message_not_found. Deleting a message already deleted answers status already_revoked and sends ' +
-          'nothing. The delete is a message on WhatsApp and counts as one against the daily message allowance (sandbox channels). ' +
+          'Delete for everyone a message this channel\'s number sent, within 48 hours of sending. ' +
+          'This tool makes a DELETE request with no body. Set the boolean as_admin to true to append ?as_admin=true ' +
+          'and request deletion of another member\'s group message. For every admin delete, show the exact message and wait for a fresh yes. ' +
+          'When an otherwise eligible new delete of another member\'s message reaches the live group check, ' +
+          'a number without admin rights gets 403 not_group_admin and nothing is sent. ' +
+          'If the result is already_revoked, the log already records the delete. Nothing is sent and no allowance is used. ' +
+          'A delete that goes out counts as one against the sandbox daily message allowance. ' +
           'A server_ack status means WhatsApp\'s servers accepted the unsend. It does not confirm that the recipient\'s device received it. If the receiver already lists message.status and a message.status webhook arrives with status delivered and the id returned by this call in its ids, the unsend reached a device. WhatsApp may not send that receipt, and it does not prove the message left their screen, so the recipient view is the only sure check. ' +
+          'See https://hellohop.app/docs/messages#delete-a-message-for-everyone for the delete checks. ' +
           SEND_WARNING,
-        inputSchema: toolInput({ message_id: messageId }),
+        inputSchema: toolInput({
+          message_id: messageId,
+          as_admin: z.boolean().optional().describe('Set to true to delete another member\'s message as a group admin. Groups only.'),
+        }),
         annotations: destructiveAnnotations,
       },
-      async ({ message_id }) => {
+      async ({ message_id, as_admin }) => {
         const problem = messageIdProblem(message_id);
         if (problem !== null) return fail({ status: null, code: null, error: problem });
-        return sendResult(await client.request('DELETE', client.sessionUrl('messages', message_id)), 'read_messages');
+        const query = as_admin === true ? '?as_admin=true' : '';
+        const url = client.sessionUrl('messages', message_id) + query;
+        return sendResult(await client.request('DELETE', url), 'read_messages');
       },
     );
   } else {

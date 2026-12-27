@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5
+
+- `delete_message` accepts `as_admin` to request deletion of another member's group message within 48 hours. When an otherwise eligible new delete reaches the live group check, a number without admin rights gets 403 `not_group_admin` and nothing is sent. See the [sending guide](https://hellohop.app/docs/messages#delete-a-message-for-everyone) for the delete checks.
+
 ## 0.4.4
 
 - Read-only tools `lookup_lid`, `lookup_phone` and `recent_sends`: look up the LID for a phone number, look up the phone number for a LID, and read recent send outcomes for your channel.

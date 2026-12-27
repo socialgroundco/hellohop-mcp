@@ -20,7 +20,7 @@ Your client starts the server with this command, so there is no separate install
 npx -y hellohop-mcp
 ```
 
-The examples do not name a version. To stay on one version, write `hellohop-mcp@0.4.4` in place of `hellohop-mcp`.
+The examples do not name a version. To stay on one version, write `hellohop-mcp@0.4.5` in place of `hellohop-mcp`.
 
 What to expect: the server reads only the chats and messages your channel has seen since you linked it. Groups and communities are read from WhatsApp when you ask. `check_numbers` is always on and sends no message. `get_contact` needs a connected channel. Sending is off until you set `GATEWAY_ALLOW_SEND=1`.
 
@@ -48,7 +48,7 @@ What to expect: the server reads only the chats and messages your channel has se
 | `react` | `PUT {base}/sessions/{channel}/messages/{message_id}/reaction` | Only when `GATEWAY_ALLOW_SEND=1`. Body `{emoji}`. |
 | `unreact` | `DELETE {base}/sessions/{channel}/messages/{message_id}/reaction` | Only when `GATEWAY_ALLOW_SEND=1`. No body. |
 | `edit_message` | `PATCH {base}/sessions/{channel}/messages/{message_id}` | Only when `GATEWAY_ALLOW_SEND=1`. Body `{text}`. Edit a text message this number sent less than 15 minutes ago. |
-| `delete_message` | `DELETE {base}/sessions/{channel}/messages/{message_id}` | Only when `GATEWAY_ALLOW_SEND=1`. No body. Deletes for everyone a message this number sent, within 48 hours. A 200 with `status: "server_ack"` means WhatsApp's servers accepted the unsend. It does not confirm that the recipient's device received it. To check, add `message.status` to your receiver's `events` before you delete. If a `message.status` webhook then arrives with `status: "delivered"` and the delete's own `id` in its `ids`, the unsend reached a device. WhatsApp may not send that receipt, and it does not prove the message left their screen, so the recipient's view is the only sure check. |
+| `delete_message` | `DELETE {base}/sessions/{channel}/messages/{message_id}` | Only when `GATEWAY_ALLOW_SEND=1`. No body. Deletes for everyone a message this number sent, within 48 hours. A 200 with `status: "server_ack"` means WhatsApp's servers accepted the unsend. It does not confirm that the recipient's device received it. To check, add `message.status` to your receiver's `events` before you delete. If a `message.status` webhook then arrives with `status: "delivered"` and the delete's own `id` in its `ids`, the unsend reached a device. WhatsApp may not send that receipt, and it does not prove the message left their screen, so the recipient's view is the only sure check. Set the boolean `as_admin` to `true` to append `?as_admin=true` and request deletion of another member's group message. See the [sending guide](https://hellohop.app/docs/messages?utm_source=github&utm_medium=readme&utm_campaign=mcp-readme#delete-a-message-for-everyone) for the delete checks. |
 
 ### Console billing cancellation
 

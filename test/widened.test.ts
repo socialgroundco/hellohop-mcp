@@ -208,14 +208,32 @@ describe('edit_message', () => {
 });
 
 describe('delete_message', () => {
-  it('DELETEs messages/{id} with no body, and an already-revoked answer is a plain result', async () => {
-    const { fetch, calls } = fakeFetch({ body: { message_id: '3EB0ABC', chat_jid: '1@s.whatsapp.net', status: 'already_revoked' } });
+  it.each([
+    { mode: 'true', args: { as_admin: true }, query: '?as_admin=true' },
+    { mode: 'false', args: { as_admin: false }, query: '' },
+    { mode: 'omitted', args: {}, query: '' },
+  ])('sends the exact DELETE URL with as_admin $mode and returns already_revoked', async ({ args, query }) => {
+    const { fetch, calls } = fakeFetch({ body: { message_id: '3EB0ABC', chat_jid: '120363000000000001@g.us', status: 'already_revoked' } });
     const client = await connect(baseConfig({ allowSend: true }), fetch);
-    const r = await client.callTool({ name: 'delete_message', arguments: { message_id: '3EB0ABC' } });
+    const r = await client.callTool({ name: 'delete_message', arguments: { message_id: '3EB0ABC', ...args } });
     expect(r.isError).toBeFalsy();
     expect(objectOf(r).status).toBe('already_revoked');
-    expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', `${BASE}/messages/3EB0ABC`]]);
+    expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', `${BASE}/messages/3EB0ABC${query}`]]);
     expect(calls[0]!.body).toBeUndefined();
+  });
+  it('refuses a string as_admin without making an HTTP request', async () => {
+    const { fetch, calls } = fakeFetch({ body: { status: 'already_revoked' } });
+    const client = await connect(baseConfig({ allowSend: true }), fetch);
+    try {
+      const result = await client.callTool({
+        name: 'delete_message',
+        arguments: { message_id: '3EB0ABC', as_admin: 'true' },
+      });
+      expect(calls).toHaveLength(0);
+      expect(result.isError).toBe(true);
+    } finally {
+      await client.close();
+    }
   });
   it('refuses a message id that cannot be a path segment, with zero requests', async () => {
     const { fetch, calls } = fakeFetch();
@@ -231,6 +249,15 @@ describe('delete_message', () => {
     const r = objectOf(await client.callTool({ name: 'delete_message', arguments: { message_id: 'X1' } }));
     expect(r.code).toBe('not_own_message');
     expect(r.delivery).toBeUndefined();
+  });
+  it('returns 403 not_group_admin as a plain error', async () => {
+    const error = "this channel's number is not an admin of that group or is no longer in it";
+    const { fetch, calls } = fakeFetch({ status: 403, body: { code: 'not_group_admin', error } });
+    const client = await connect(baseConfig({ allowSend: true }), fetch);
+    const result = await client.callTool({ name: 'delete_message', arguments: { message_id: 'X1', as_admin: true } });
+    expect(result.isError).toBe(true);
+    expect(objectOf(result)).toEqual({ status: 403, code: 'not_group_admin', error });
+    expect(calls).toHaveLength(1);
   });
 });
 
